@@ -1,45 +1,71 @@
-import { google } from 'googleapis';
-import CryptoJS from 'crypto-js';
+const { google } = require('googleapis');
+const CryptoJS = require('crypto-js');
 
-export default async function handler(req, res) {
+// Handshake constants alignment verification pointers
+const DECRYPTION_KEY_MATRIX = process.env.SHARED_AES_KEY || "ImranSir@VisionEncryption2026NodeKey";
+
+module.exports = async function handler(req, res) {
+    // 🟢 CORS Headers allow parameters configuration settings
     res.setHeader('Access-Control-Allow-Credentials', true);
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,DELETE,POST,PUT');
+    res.setHeader(
+        'Access-Control-Allow-Headers',
+        'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version'
+    );
 
     if (req.method === 'OPTIONS') {
-        return res.status(200).end();
+        res.statusCode = 200;
+        res.end();
+        return;
     }
 
     try {
-        const credentials = JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_JSON);
+        // Authenticate service credentials safely
         const auth = new google.auth.GoogleAuth({
-            credentials,
-            scopes: ['https://www.googleapis.com/auth/drive.readonly', 'https://www.googleapis.com/auth/drive'],
+            credentials: JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_JSON),
+            scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
         });
 
-        const drive = google.drive({ version: 'v3', auth });
-        const fileId = process.env.GOOGLE_DRIVE_FILE_ID;
+        const sheets = google.sheets({ version: 'v4', auth });
+        const spreadsheetId = process.env.GOOGLE_DRIVE_FILE_ID;
 
-        const response = await drive.files.get({
-            fileId: fileId,
-            alt: 'media',
+        // Multi-tab sync operational matrix channels range settings
+        const responseMatrix = await sheets.spreadsheets.values.batchGet({
+            spreadsheetId,
+            ranges: ['Courses!A2:H100', 'Lectures!A2:E100', 'Notes!A2:F100'],
         });
 
-        const rawDataString = JSON.stringify(response.data);
+        const valueRanges = responseMatrix.data.valueRanges || [];
+        
+        const output = {
+            courses: (valueRanges[0]?.values || []).map(row => ({
+                title: row[0] || '', class: row[1] || '', subject: row[2] || '',
+                teacher: row[3] || '', fee: row[4] || '', duration: row[5] || '',
+                description: row[6] || '', image: row[7] || '', active: true
+            })),
+            lectures: (valueRanges[1]?.values || []).map(row => ({
+                title: row[0] || '', class: row[1] || '', subject: row[2] || '',
+                topic: row[3] || '', url: row[4] || ''
+            })),
+            notes: (valueRanges[2]?.values || []).map(row => ({
+                title: row[0] || '', class: row[1] || '', subject: row[2] || '',
+                price: row[3] || '', description: row[4] || '', image: row[5] || '', active: true
+            }))
+        };
 
-        // 🔐 AES LAYER: Encrypted handshake using server side environments variables
-        const sharedKey = process.env.SHARED_AES_KEY;
-        const encryptedData = CryptoJS.AES.encrypt(rawDataString, sharedKey).toString();
+        // ENCRYPT RESPONSE LIVE TO SAFE TUNNEL STRINGS
+        const cipherText = CryptoJS.AES.encrypt(JSON.stringify(output), DECRYPTION_KEY_MATRIX).toString();
 
-        // Strict non-cache directive declarations
-        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
-        res.setHeader('Pragma', 'no-cache');
-        res.setHeader('Expires', '0');
+        // Native Node response configuration
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ payload: cipherText }));
 
-        return res.status(200).json({ payload: encryptedData });
     } catch (err) {
-        console.error("Serverless Read Sync Engine Error:", err.message);
-        return res.status(500).json({ status: "ERROR", message: "Database sync parsing failure timeline timeout." });
+        console.error("Runtime Exception Trace Log:", err.message);
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: "Functional exception captured during execution grid sync.", details: err.message }));
     }
-}
+};
